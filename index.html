@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SALTLINE</title>
+<meta name="description" content="SALTLINE: an original round-based tactical shooter in a sun-bleached salt harbour. Plays in the browser.">
+<meta property="og:title" content="SALTLINE"><meta property="og:description" content="An original tactical shooter that plays in the browser."><meta property="og:image" content="https://yar1kk666.github.io/saltline/share.jpg"><meta property="og:url" content="https://yar1kk666.github.io/saltline/"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+
+<style>
+html,body{margin:0;height:100%;background:#0f1719;overflow:hidden;color:#f2ede2;font:16px/1.5 "Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif}
+canvas{display:block;outline:none;width:100%;height:100%}
+#load{position:fixed;inset:0;background:#0f1719 url(cover.jpg) center/cover;display:flex;align-items:flex-end}
+#box{box-sizing:border-box;width:100%;padding:32px clamp(20px,5vw,64px);background:linear-gradient(transparent,rgba(12,18,20,.92) 45%)}
+h1{margin:0 0 12px}h1 img{display:block;width:min(520px,80vw);height:auto}
+#msg{color:#cfd3cc;min-height:1.5em}
+#bar{height:4px;background:rgba(255,255,255,.2);margin-top:14px;max-width:560px}#bar i{display:block;height:100%;width:0;background:#ee7c4e}
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0">This browser cannot show the game.</canvas>
+<div id="load"><div id="box"><h1><img src="logo.svg" alt="SALTLINE" width="1192" height="316"></h1><div id="msg">Loading</div><div id="bar"><i></i></div></div></div>
+<noscript>The game needs JavaScript.</noscript>
+<script src="index.js"></script>
+<script>
+const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":163660472,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}, PARTS = ['data.0.bin', 'data.1.bin', 'data.2.bin'];
+const msg = document.getElementById('msg'), fill = document.querySelector('#bar i'), load = document.getElementById('load');
+// ?mode=dm starts a match straight away; anything in the query becomes a game argument
+const q = [...new URLSearchParams(location.search)].filter(([k]) => /^[a-z]+$/.test(k)).map(([k, v]) => '--' + k + (v ? '=' + v : ''));
+if (q.length) CONFIG.args = [...(CONFIG.args || []), '--', ...q];
+// The data file ships as gzip parts: smaller to download and below the host's file size limit.
+const plain = window.fetch.bind(window);
+if (PARTS.length) window.fetch = (u, o) => {
+  if (!String(u.url || u).split('?')[0].endsWith('.pck')) return plain(u, o);
+  let i = 0, rd = null;
+  const joined = new ReadableStream({ async pull(c) {
+    for (;;) {
+      if (!rd) { if (i >= PARTS.length) return c.close(); const r = await plain(PARTS[i++]); if (!r.ok) throw new Error('Download failed: ' + r.status); rd = r.body.getReader(); }
+      const { done, value } = await rd.read(); if (done) { rd = null; continue; } c.enqueue(value); return;
+    } } });
+  return Promise.resolve(new Response(joined.pipeThrough(new DecompressionStream('gzip')), { status: 200, headers: { 'Content-Type': 'application/octet-stream' } }));
+};
+function saltlineFull() { if (document.fullscreenElement) return document.exitFullscreen(); document.documentElement.requestFullscreen().then(() => navigator.keyboard && navigator.keyboard.lock && navigator.keyboard.lock(['KeyW', 'KeyR', 'Tab'])).catch(() => {}); }
+let running = false;
+addEventListener('beforeunload', e => { if (running && document.pointerLockElement) { e.preventDefault(); e.returnValue = ''; } });
+addEventListener('contextmenu', e => e.preventDefault());
+function fail(t) { load.hidden = false; load.style.display = 'flex'; msg.textContent = t; }
+(function () {
+  if (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) return fail('SALTLINE needs a keyboard and a mouse. Open this page on a computer.');
+  const miss = Engine.getMissingFeatures({ threads: false });
+  if (miss.length) return fail('This browser is missing: ' + miss.join(', '));
+  new Engine(CONFIG).startGame({ onProgress(a, b) { if (b > 0) { const k = Math.min(1, a / b); fill.style.width = k * 100 + '%'; msg.textContent = k < 1 ? 'Loading ' + Math.round(k * 100) + '%' : 'Building the harbour'; } } })
+    .then(() => { running = true; load.style.display = 'none'; document.getElementById('canvas').focus(); }, e => fail('Could not start: ' + (e.message || e)));
+})();
+</script>
+</body>
+</html>
+
